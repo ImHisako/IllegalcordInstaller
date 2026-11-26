@@ -15,13 +15,13 @@ for old, new in (
 source.write_bytes(content)
 
 # Plain C char is unsigned on Linux ARM64. Preserve the generated int8 vector
-# API by converting its data pointer through unsafe.Pointer on every platform.
+# API by using the upstream reinterpret cast helper on every platform.
 source = Path("vendor/github.com/AllenDang/cimgui-go/imgui/funcs.go")
 content = source.read_bytes()
 old = b"(*int8)(result.Data)"
-new = b"(*int8)(unsafe.Pointer(result.Data))"
+new = b"internal.ReinterpretCast[*int8](result.Data)"
 if old in content:
     content = content.replace(old, new)
 elif new not in content:
-    raise SystemExit("cimgui-go char vector conversion not found")
+    raise SystemExit("cimgui-go C.char vector casts not found")
 source.write_bytes(content)
