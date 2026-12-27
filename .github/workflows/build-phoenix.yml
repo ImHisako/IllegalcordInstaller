@@ -1,0 +1,55 @@
+name: Build Phoenix
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: true
+      platform:
+        type: string
+        required: true
+      library:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - name: Check out Illegalcord-2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ImHisako/Illegalcord-2
+          ref: main
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Build native Phoenix library
+        shell: bash
+        env:
+          LIBRARY: ${{ inputs.library }}
+        run: |
+          pnpm --dir plugins install --frozen-lockfile
+          pnpm --dir plugins run bundle
+          cargo build --release --locked -p equicord-loader
+          test -s "target/release/$LIBRARY"
+          git rev-parse HEAD > target/release/commit.txt
+
+      - name: Upload native library and source revision
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: phoenix-${{ inputs.platform }}
+          if-no-files-found: error
+          path: |
+            target/release/${{ inputs.library }}
+            target/release/commit.txt

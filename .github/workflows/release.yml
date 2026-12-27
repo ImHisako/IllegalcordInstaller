@@ -15,60 +15,26 @@ permissions:
   actions: read # SignPath fetches the unsigned artifact through the workflow token
 
 jobs:
-  build-phoenix:
+  phoenix-windows:
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: windows-latest
-            platform: windows-amd64
-            library: equicord.dll
-          - runner: ubuntu-24.04
-            platform: linux-amd64
-            library: libequicord.so
-          - runner: macos-latest
-            platform: darwin-arm64
-            library: libequicord.dylib
-    runs-on: ${{ matrix.runner }}
-    continue-on-error: ${{ matrix.platform == 'darwin-arm64' }}
-    steps:
-      - name: Check out Illegalcord-2
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ImHisako/Illegalcord-2
-          ref: main
-          persist-credentials: false
+    uses: ./.github/workflows/build-phoenix.yml
+    with:
+      runner: windows-latest
+      platform: windows-amd64
+      library: equicord.dll
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 12
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-
-      - name: Build native Phoenix library
-        shell: bash
-        run: |
-          pnpm --dir plugins install --frozen-lockfile
-          pnpm --dir plugins run bundle
-          cargo build --release --locked -p equicord-loader
-          test -s "target/release/${{ matrix.library }}"
-          git rev-parse HEAD > target/release/commit.txt
-
-      - name: Upload native library and source revision
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: phoenix-${{ matrix.platform }}
-          if-no-files-found: error
-          path: |
-            target/release/${{ matrix.library }}
-            target/release/commit.txt
+  phoenix-linux:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-phoenix.yml
+    with:
+      runner: ubuntu-24.04
+      platform: linux-amd64
+      library: libequicord.so
 
   build-linux:
-    needs: build-phoenix
+    needs: phoenix-linux
     runs-on: ubuntu-24.04
     env:
       CGO_CFLAGS: -O2 -g -march=x86-64 -mtune=generic
@@ -151,175 +117,8 @@ jobs:
             Illegalotl-arm64
             IllegalotlCli-linux-arm64
 
-  build-mac-dmg:
-    needs: build-phoenix
-    continue-on-error: true
-    runs-on: macos-26-intel
-
-    steps:
-      - name: Check macOS signing configuration
-        id: mac_signing
-        env:
-          APPLE_SIGNING_CERT: ${{ secrets.APPLE_SIGNING_CERT }}
-          APPLE_SIGNING_CERT_PASSWORD: ${{ secrets.APPLE_SIGNING_CERT_PASSWORD }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: |
-          missing=""
-          [ -z "$APPLE_SIGNING_CERT" ] && missing="$missing APPLE_SIGNING_CERT"
-          [ -z "$APPLE_SIGNING_CERT_PASSWORD" ] && missing="$missing APPLE_SIGNING_CERT_PASSWORD"
-          [ -z "$APPLE_API_KEY" ] && missing="$missing APPLE_API_KEY"
-          [ -z "$APPLE_API_KEY_ID" ] && missing="$missing APPLE_API_KEY_ID"
-          [ -z "$APPLE_API_ISSUER" ] && missing="$missing APPLE_API_ISSUER"
-
-          if [ -n "$missing" ]; then
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Skipping macOS build because these Apple signing/notarization secrets are missing:$missing"
-            exit 0
-          fi
-
-          echo "enabled=true" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout code
-        if: steps.mac_signing.outputs.enabled == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Go
-        if: steps.mac_signing.outputs.enabled == 'true'
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: "1.27.3"
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.mac_signing.outputs.enabled == 'true'
-        with:
-          path: |
-            ~/Library/Caches/go-build
-            ~/go/pkg/mod
-          key: ${{ runner.os }}-universal-go-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-universal-go-
-
-      - name: Install dependencies
-        if: steps.mac_signing.outputs.enabled == 'true'
-        run: brew install create-dmg
-
-      - name: Install Go dependencies
-        if: steps.mac_signing.outputs.enabled == 'true'
-        run: go mod download
-
-      - name: Include Phoenix for Apple Silicon
-        if: steps.mac_signing.outputs.enabled == 'true'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: phoenix-darwin-arm64
-          path: installer/phoenix/bundle/darwin-arm64
-
-      - name: Import signing certificate
-        if: steps.mac_signing.outputs.enabled == 'true'
-        env:
-          APPLE_SIGNING_CERT: ${{ secrets.APPLE_SIGNING_CERT }}
-          APPLE_SIGNING_CERT_PASSWORD: ${{ secrets.APPLE_SIGNING_CERT_PASSWORD }}
-        run: |
-          CERTIFICATE_PATH="$RUNNER_TEMP/certificate.p12"
-          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
-          CERTIFICATE_DATA="${APPLE_SIGNING_CERT#data:*;base64,}"
-
-          decode_certificate() {
-            printf "%s" "$CERTIFICATE_DATA" | base64 --decode > "$CERTIFICATE_PATH" 2>/dev/null && return 0
-            printf "%s" "$CERTIFICATE_DATA" | base64 -D > "$CERTIFICATE_PATH"
-          }
-
-          if ! decode_certificate || [ ! -s "$CERTIFICATE_PATH" ]; then
-            echo "::error::APPLE_SIGNING_CERT did not decode to a valid .p12 file."
-            exit 1
-          fi
-
-          security create-keychain -p "" "$KEYCHAIN_PATH"
-          security default-keychain -s "$KEYCHAIN_PATH"
-          security unlock-keychain -p "" "$KEYCHAIN_PATH"
-
-          if ! security import "$CERTIFICATE_PATH" -k "$KEYCHAIN_PATH" -P "$APPLE_SIGNING_CERT_PASSWORD" -T /usr/bin/codesign; then
-            echo "::error::Could not import APPLE_SIGNING_CERT. Verify that it is a base64-encoded .p12 and that APPLE_SIGNING_CERT_PASSWORD matches the export password."
-            exit 1
-          fi
-
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "" "$KEYCHAIN_PATH"
-          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
-          rm "$CERTIFICATE_PATH"
-
-      - name: Build DMGs
-        if: steps.mac_signing.outputs.enabled == 'true'
-        run: |
-          make ARCH=amd64 GUI=1 DMG=1 IDENTITY="Developer ID Application" VERSION=${{ github.ref_name }}
-          mv build/Illegalotl.dmg build/Illegalotl-x64.dmg
-          make ARCH=arm64 GUI=1 DMG=1 IDENTITY="Developer ID Application" VERSION=${{ github.ref_name }}
-          mv build/Illegalotl.dmg build/Illegalotl-arm64.dmg
-          make ARCH=universal GUI=1 DMG=1 IDENTITY="Developer ID Application" VERSION=${{ github.ref_name }}
-
-      - name: Notarize the DMG
-        if: steps.mac_signing.outputs.enabled == 'true'
-        env:
-          API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: |
-          echo "$API_KEY" > apple.p8
-          for f in build/Illegalotl-x64.dmg build/Illegalotl-arm64.dmg build/Illegalotl.dmg; do
-            xcrun notarytool submit "$f" --key apple.p8 --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" --wait
-            for i in 1 2 3 4 5; do xcrun stapler staple "$f" && break; [ "$i" = 5 ] && exit 1; sleep 20; done
-          done
-          rm apple.p8
-
-      - name: Build CLI
-        if: steps.mac_signing.outputs.enabled == 'true'
-        run: |
-          make ARCH=amd64 GUI=0 VERSION=${{ github.ref_name }}
-          mv build/IllegalotlCli-darwin build/IllegalotlCli-x64
-          make ARCH=arm64 GUI=0 VERSION=${{ github.ref_name }}
-          mv build/IllegalotlCli-darwin build/IllegalotlCli-arm64
-          make ARCH=universal GUI=0 VERSION=${{ github.ref_name }}
-          mv build/IllegalotlCli-darwin build/IllegalotlCli-universal
-          for f in build/IllegalotlCli-*; do
-            codesign --force --options runtime --sign "Developer ID Application" "$f"
-            lipo -info "$f"
-          done
-
-      - name: Notarize the CLI
-        if: steps.mac_signing.outputs.enabled == 'true'
-        env:
-          API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: |
-          echo "$API_KEY" > apple.p8
-          for f in build/IllegalotlCli-*; do
-            ditto -c -k "$f" "$f.zip"
-            xcrun notarytool submit "$f.zip" --key apple.p8 --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" --wait
-            rm "$f.zip"
-          done
-          rm apple.p8
-
-      - name: Clean up signing keychain
-        if: always() && steps.mac_signing.outputs.enabled == 'true'
-        run: security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true
-
-      - name: Upload artifact
-        if: steps.mac_signing.outputs.enabled == 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: Illegalotl-macos-universal
-          path: |
-            build/Illegalotl-x64.dmg
-            build/Illegalotl-arm64.dmg
-            build/Illegalotl.dmg
-            build/IllegalotlCli-x64
-            build/IllegalotlCli-arm64
-            build/IllegalotlCli-universal
-
   build-windows:
-    needs: build-phoenix
+    needs: phoenix-windows
     runs-on: windows-latest
 
     outputs:
@@ -481,8 +280,8 @@ jobs:
 
   release:
     runs-on: ubuntu-latest
-    needs: [build-linux, build-mac-dmg, build-windows]
-    if: always() && startsWith(github.ref, 'refs/tags/') && needs.build-linux.result == 'success' && needs.build-windows.result == 'success'
+    needs: [build-linux, build-windows]
+    if: startsWith(github.ref, 'refs/tags/')
 
     steps:
       - name: Checkout code
@@ -493,13 +292,6 @@ jobs:
         with:
           name: Illegalotl-linux
           path: linux
-
-      - name: "Download MacOS DMG"
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        continue-on-error: true
-        with:
-          name: Illegalotl-macos-universal
-          path: macos
 
       - name: "Download Windows Artifacts"
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -528,7 +320,9 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           draft: false
           body: |
-            This is release ${{ github.ref_name }} of Illegalcord Installer.
+            Install Illegalcord for Electron or Phoenix from the same installer. Windows x64 and Linux x64 include Phoenix built from [Illegalcord-2 main](https://github.com/ImHisako/Illegalcord-2/tree/main). On ARM64 Windows and Linux, choose **Install local build** for Phoenix.
+
+            For Windows x64, download **Illegalotl.exe**. For Linux x64, download **Illegalotl**.
 
             ${{ needs.build-windows.outputs.signed == 'true' && 'Windows binaries are code signed via [SignPath](https://signpath.io).' || '' }}
           files: |
@@ -540,10 +334,4 @@ jobs:
             linux/Illegalotl-wayland-arm64
             linux/Illegalotl-arm64
             linux/IllegalotlCli-linux-arm64
-            macos/Illegalotl-x64.dmg
-            macos/Illegalotl-arm64.dmg
-            macos/Illegalotl.dmg
-            macos/IllegalotlCli-x64
-            macos/IllegalotlCli-arm64
-            macos/IllegalotlCli-universal
             windows/Illegalotl*.exe
