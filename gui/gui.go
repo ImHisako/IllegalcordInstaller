@@ -161,7 +161,7 @@ func (a *app) view() {
 }
 
 func (a *app) installHeader() {
-	ui.Show(func() bool { return a.release.Get().failure != "" }, a.githubError)
+	ui.Show(func() bool { return a.runtimeTab.Get() == 0 && a.release.Get().failure != "" }, a.githubError)
 	if installer.FilesDirErr != nil {
 		const title = "Failed to initialize Illegalcord data directory"
 		details := installer.FilesDirErr.Error()
@@ -203,7 +203,7 @@ func downloadNotice() {
 			s.Radius(10), s.Hover(s.Background(yellow.Alpha(0.08))), colorTransition,
 		).Children(func() {
 			icon("warning", 22)
-			ui.Text("Download Illegalcord only from ImHisako/Illegalcord on GitHub.").
+			ui.Text("Use ImHisako/Illegalcord for Electron and ImHisako/Illegalcord-2 for Phoenix.").
 				Style(small, semibold, s.Grow(1), s.MinWidth(0))
 			ui.Dynamic(func() {
 				if open.Get() {
@@ -249,7 +249,7 @@ func (a *app) header() {
 				themeSwitcher()
 			})
 			ui.Row().Style(small, s.Gap(6), s.Wrap(true), s.MinHeight(22), s.TextColor(grey2)).Children(func() {
-				ui.Dynamic(func() { metadata(a.release.Get()) })
+				ui.Dynamic(func() { metadata(a.release.Get(), a.runtimeTab.Get() == 1) })
 			})
 		})
 	})
@@ -265,7 +265,7 @@ func divider() {
 	ui.Text("|").Style(s.TextColor(grey0))
 }
 
-func metadata(info releaseInfo) {
+func metadata(info releaseInfo, phoenix bool) {
 	tag := buildinfo.InstallerTag
 	hash := buildinfo.InstallerGitHash
 	hasTag := tag != "" && tag != buildinfo.VersionUnknown
@@ -277,6 +277,13 @@ func metadata(info releaseInfo) {
 	}
 	if hasHash {
 		commitLink("Installer", installerRepo, hash)
+	}
+	if phoenix {
+		if hasTag || hasHash {
+			divider()
+		}
+		urlLink("Illegalcord-2 for Phoenix", installer.PhoenixRepo)
+		return
 	}
 
 	hasLatest := info.latest != "" && info.latest != "Unknown"
@@ -310,17 +317,24 @@ func (a *app) footer(tab *ui.Signal[int]) {
 		divider()
 		urlLink("Support", supportURL)
 		divider()
-		urlLink("Illegalcord", clientRepo)
+		ui.Dynamic(func() {
+			if a.runtimeTab.Get() == 1 {
+				urlLink("Illegalcord-2", installer.PhoenixRepo)
+			} else {
+				urlLink("Illegalcord", clientRepo)
+			}
+		})
 		ui.Spacer()
 
-		dataDir := installer.DataDir()
-		iconButton("folder_open", "Illegalcord data", func() {
-			openFolder(dataDir)
-		}).ContextMenu(folderMenu(dataDir)).Style(
-			small, s.Height(34), s.BorderWidth(0), s.PaddingX(6), s.TextColor(blue),
-		)
-
-		divider()
+		ui.Show(func() bool { return a.runtimeTab.Get() == 0 }, func() {
+			dataDir := installer.DataDir()
+			iconButton("folder_open", "Illegalcord data", func() {
+				openFolder(dataDir)
+			}).ContextMenu(folderMenu(dataDir)).Style(
+				small, s.Height(34), s.BorderWidth(0), s.PaddingX(6), s.TextColor(blue),
+			)
+			divider()
+		})
 		tabs := ui.Tabs(tab, "Installs", "Logs")
 		for i := range 2 {
 			tabs.Choice(i).Style(

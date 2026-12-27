@@ -58,7 +58,16 @@ func isResourcesFolderPatched(dir string) bool {
 func findPhoenix(root, branch string) *DiscordInstall {
 	dir, exe := phoenix.Find(root)
 	if exe == "" {
-		return nil
+		// Standalone Phoenix uses app/ instead of a versioned phoenix-* directory.
+		dir = path.Join(root, "app")
+		var channel string
+		exe, channel = phoenix.ParseApp(dir)
+		if exe == "" {
+			return nil
+		}
+		if channel != "" {
+			branch = channel
+		}
 	}
 	return &DiscordInstall{Path: root, Branch: branch, resourcesPath: dir, phoenixExe: exe, IsPatched: phoenix.IsPatched(exe)}
 }

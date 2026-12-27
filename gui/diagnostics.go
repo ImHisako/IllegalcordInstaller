@@ -59,6 +59,9 @@ func (a *app) actionError(target *installer.DiscordInstall, kind action, err err
 		d.message = "Free up some disk space, then retry."
 	case errors.As(err, &dns):
 		d.message = "Could not resolve the download server. Check your connection and DNS settings."
+	case target.IsPhoenix() && errors.As(err, &download):
+		d.message = "Could not download the Illegalcord-2 devbuild. If it hasn't been published yet, choose Install local build on the Phoenix tab."
+		d.support = installer.PhoenixRepo + "/releases"
 	case errors.As(err, &download):
 		d.message = "Could not install the latest Illegalcord build. Check your network connection and retry."
 	case strings.Contains(err.Error(), "Failed to grant Discord Flatpak access"):
@@ -78,7 +81,11 @@ func (a *app) copyDiagnosticsButton(target *installer.DiscordInstall, title, det
 		var report strings.Builder
 		fmt.Fprintf(&report, "OS: %s/%s\n", runtime.GOOS, runtime.GOARCH)
 		fmt.Fprintf(&report, "Installer: %s (%s)\n", buildinfo.InstallerTag, buildinfo.InstallerGitHash)
-		fmt.Fprintf(&report, "Illegalcord: %s (latest %s, dev %t)\n", info.installed, info.latest, installer.IsDevInstall)
+		if target != nil && target.IsPhoenix() {
+			fmt.Fprintln(&report, "Phoenix: "+installer.PhoenixRepo)
+		} else {
+			fmt.Fprintf(&report, "Illegalcord: %s (latest %s, dev %t)\n", info.installed, info.latest, installer.IsDevInstall)
+		}
 		if target != nil {
 			fmt.Fprintf(&report, "%s (Flatpak: %t, patched: %t, OpenAsar: %t)\n",
 				target.DisplayName(), target.IsFlatpak, target.IsPatched, target.IsOpenAsar())

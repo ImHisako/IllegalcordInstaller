@@ -6,7 +6,12 @@ Based on [Equilotl](https://github.com/Equicord/Equilotl). Installer executables
 
 ## Usage
 
-Select a Discord **Electron** installation. The Phoenix tab shows detected installations for reference. Illegalcord does not currently publish a Phoenix library.
+Choose the **Electron** or **Phoenix** tab in the GUI. The CLI accepts `--runtime electron` and `--runtime phoenix`. When both runtimes match a branch or folder, the CLI defaults to Electron.
+
+- **Electron** downloads `desktop.asar` from [ImHisako/Illegalcord](https://github.com/ImHisako/Illegalcord/releases/latest).
+- **Phoenix** installs the native library from the [ImHisako/Illegalcord-2 devbuild](https://github.com/ImHisako/Illegalcord-2/releases/tag/devbuild). Use **Repair** to fetch the current build again. OpenAsar is available only for Electron.
+
+If the Phoenix devbuild is unavailable, choose **Install local build** and select a library built from [ImHisako/Illegalcord-2](https://github.com/ImHisako/Illegalcord-2). For the CLI, set `ILLEGALCORD_PHOENIX_LIB` to the file path. The build keeps its original filename, `equicord.dll` on Windows, `libequicord.so` on Linux or `libequicord.dylib` on macOS.
 
 Windows
 

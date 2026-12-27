@@ -8,7 +8,6 @@ package installer
 
 import (
 	"equilotl/installer/internal/appversion"
-	"equilotl/installer/phoenix"
 	"equilotl/log"
 	"errors"
 	"os"
@@ -104,15 +103,9 @@ func FindDiscords() []*DiscordInstall {
 	}
 
 	p := path.Join(appData, "DiscordPhoenix")
-	if exe, channel := phoenix.ParseApp(path.Join(p, "app")); exe != "" {
+	if discord := findPhoenix(p, "stable"); discord != nil {
 		log.Scan.Debug("Found Discord Phoenix install at ", p)
-		discords = append(discords, &DiscordInstall{
-			Path:          p,
-			Branch:        channel,
-			resourcesPath: path.Join(p, "app"),
-			phoenixExe:    exe,
-			IsPatched:     phoenix.IsPatched(exe),
-		})
+		discords = append(discords, discord)
 	}
 	return discords
 }

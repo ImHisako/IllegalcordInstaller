@@ -12,12 +12,15 @@ import (
 
 const (
 	clientProject    = "ImHisako/Illegalcord"
+	phoenixProject   = "ImHisako/Illegalcord-2"
 	installerProject = "ImHisako/IllegalcordInstaller"
 	ClientRepo       = "https://github.com/" + clientProject
+	PhoenixRepo      = "https://github.com/" + phoenixProject
 	InstallerRepo    = "https://github.com/" + installerProject
 	SupportURL       = InstallerRepo + "/issues"
 
 	releaseUrl          = "https://api.github.com/repos/" + clientProject + "/releases/latest"
+	phoenixReleaseURL   = "https://api.github.com/repos/" + phoenixProject + "/releases/tags/devbuild"
 	installerReleaseUrl = "https://api.github.com/repos/" + installerProject + "/releases/latest"
 )
 

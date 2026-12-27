@@ -10,7 +10,9 @@ package gui
 
 import (
 	"equilotl/installer"
+	"equilotl/installer/phoenix"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -22,6 +24,7 @@ const (
 	rebuild         action = "Rebuild Illegalcord"
 	pullRebuild     action = "Pull & Rebuild"
 	install         action = "Install Illegalcord"
+	installLocal    action = "Install local build"
 	update          action = "Update Illegalcord"
 	repair          action = "Repair Illegalcord"
 	uninstall       action = "Uninstall Illegalcord"
@@ -38,10 +41,6 @@ func (a *app) actions() {
 	if d == nil {
 		return
 	}
-	if d.IsPhoenix() {
-		ui.Text(installer.ErrPhoenixUnsupported.Error()).Style(small, s.TextColor(yellow))
-		return
-	}
 
 	info := a.release.Get()
 	health := a.health[d].Get()
@@ -49,7 +48,7 @@ func (a *app) actions() {
 		return
 	}
 	issue := health.Issue
-	outdated := health.DevRoot == "" && info.ready && info.failure == "" && !installer.IsDevInstall && info.installed != info.latest
+	outdated := !d.IsPhoenix() && health.DevRoot == "" && info.ready && info.failure == "" && !installer.IsDevInstall && info.installed != info.latest
 	if issue != "" {
 		ui.Row().Style(s.Gap(8), s.TextColor(yellow)).Children(func() {
 			icon("warning", 20)
@@ -59,7 +58,7 @@ func (a *app) actions() {
 
 	add := func(kind action, glyph, tip string) ui.Element {
 		b := iconButton(glyph, string(kind), func() { a.perform(kind) }).Style(s.Height(48))
-		if kind == install || kind == repair || kind == update {
+		if !d.IsPhoenix() && (kind == install || kind == repair || kind == update) {
 			if info.failure != "" {
 				tip = "Retry fetching the Illegalcord release from GitHub first"
 			} else if !info.ready {
@@ -95,6 +94,9 @@ func (a *app) actions() {
 		if health.DevRoot != "" {
 			add(pullRebuild, "file_download", "Fast-forward the current branch and rebuild Illegalcord")
 		}
+		if d.IsPhoenix() {
+			add(installLocal, "folder_open", "Select "+phoenix.LibName+" built from ImHisako/Illegalcord-2")
+		}
 		if d.IsPatched {
 			add(uninstall, "delete", "Remove Illegalcord from "+d.DisplayName())
 		}
@@ -112,6 +114,9 @@ func (a *app) actions() {
 			}).Style(s.Height(48))
 		}
 		ui.Spacer()
+		if d.IsPhoenix() {
+			return
+		}
 		if d.IsOpenAsar() {
 			add(removeOpenAsar, "delete", "Restore Discord's original app.asar")
 		} else {
@@ -122,9 +127,11 @@ func (a *app) actions() {
 
 func (kind action) availableFor(d *installer.DiscordInstall) bool {
 	if d.IsPhoenix() {
-		return false
+		return kind == install || kind == installLocal || (d.IsPatched && (kind == repair || kind == uninstall))
 	}
 	switch kind {
+	case installLocal:
+		return false
 	case update, uninstall:
 		return d.IsPatched
 	case installOpenAsar:
@@ -157,7 +164,7 @@ func (a *app) perform(kind action) {
 		ui.Current().Toast("Discord changed on disk. Check the refreshed installation before continuing.")
 		return
 	}
-	if (kind == install || kind == repair) && installer.CheckScuffedInstall() {
+	if !choice.IsPhoenix() && (kind == install || kind == repair) && installer.CheckScuffedInstall() {
 		a.brokenInstall()
 		return
 	}
@@ -170,6 +177,7 @@ func (a *app) perform(kind action) {
 	target := *choice
 	var op operation
 	var work func() error
+	var localFile string
 	switch kind {
 	case build, rebuild, pullRebuild:
 		op.stage = "Building Illegalcord"
@@ -180,7 +188,25 @@ func (a *app) perform(kind action) {
 	case install, repair:
 		op.stage = "Patching " + target.DisplayName()
 		op.downloadLabel = "Downloading Illegalcord"
+		if target.IsPhoenix() {
+			op.downloadLabel = "Loading Illegalcord-2 for Phoenix"
+		}
 		work = func() error { return target.Patch(op.download, kind == repair) }
+	case installLocal:
+		files, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent: mygo.CurrentWindow(),
+			Title:  "Select " + phoenix.LibName + " from your Illegalcord-2 build",
+		})
+		if err != nil {
+			a.failure("Could not select the Phoenix library", "Select a local Illegalcord-2 build.", err)
+			return
+		}
+		if len(files) == 0 {
+			return
+		}
+		op.stage = "Installing local Illegalcord-2 build"
+		localFile = files[0]
+		work = func() error { return target.InstallPhoenix(installer.NewDownload(), localFile) }
 	case update:
 		op.stage = "Updating Illegalcord"
 		op.downloadLabel = "Downloading Illegalcord"
@@ -199,7 +225,7 @@ func (a *app) perform(kind action) {
 
 	done := func(err error) {
 		a.refresh()
-		if kind == install || kind == repair || kind == update {
+		if !target.IsPhoenix() && (kind == install || kind == repair || kind == update) {
 			info := a.release.Peek()
 			info.installed = installer.InstalledHash
 			a.release.Set(info)
@@ -209,6 +235,17 @@ func (a *app) perform(kind action) {
 			return
 		}
 		a.postAction(&target, kind)
+	}
+	if kind == installLocal {
+		a.dialog.Set(&dialog{
+			title:     "Install this local build?",
+			color:     blue,
+			message:   "Discord Phoenix will load the following library. Only install a build you trust.\n\n" + localFile,
+			confirm:   "Install",
+			cancel:    "Cancel",
+			onConfirm: func() { a.run(&op, work, done) },
+		})
+		return
 	}
 	if kind == build || kind == rebuild || kind == pullRebuild {
 		message := "Run pnpm run build in " + health.DevRoot + "?"

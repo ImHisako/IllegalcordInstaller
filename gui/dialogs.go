@@ -136,6 +136,7 @@ func (a *app) postAction(target *installer.DiscordInstall, kind action) {
 		rebuild:         "Illegalcord rebuilt",
 		pullRebuild:     "Illegalcord rebuilt",
 		install:         "Illegalcord installed",
+		installLocal:    "Local Illegalcord-2 build installed",
 		update:          "Illegalcord updated",
 		repair:          "Illegalcord repaired",
 		uninstall:       "Illegalcord uninstalled",

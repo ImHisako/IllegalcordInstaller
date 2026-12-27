@@ -23,7 +23,7 @@ import (
 	"github.com/fatih/color"
 )
 
-var discords []*installer.DiscordInstall
+var runtimeFilter string
 var interactive = false
 var ansiSupported = false
 
@@ -88,6 +88,7 @@ func Run() {
 	var uninstallOpenAsarFlag = flag.Bool("uninstall-openasar", false, "Uninstall OpenAsar")
 	var locationFlag = flag.String("location", "", "The location of the Discord install to modify")
 	var branchFlag = flag.String("branch", "", "The branch of Discord to modify [auto|stable|ptb|canary]")
+	flag.StringVar(&runtimeFilter, "runtime", "", "Select the Discord runtime [electron|phoenix]")
 	flag.Parse()
 
 	if *helpFlag {
@@ -107,8 +108,6 @@ func Run() {
 		return
 	}
 
-	githubDone := installer.InitGithubDownloader()
-
 	if *updateSelfFlag {
 		if !<-installer.SelfUpdateCheckDoneChan {
 			die("Can't update self because checking for updates failed")
@@ -122,6 +121,14 @@ func Run() {
 
 	if *locationFlag != "" && *branchFlag != "" {
 		die("The 'location' and 'branch' flags are mutually exclusive.")
+	}
+
+	if runtimeFilter != "" && runtimeFilter != "electron" && runtimeFilter != "phoenix" {
+		die("The runtime must be electron or phoenix.")
+	}
+
+	if runtimeFilter == "" && os.Getenv("EQUICORD_DEV_INSTALL") == "1" {
+		runtimeFilter = "electron"
 	}
 
 	if !isValidBranch(*branchFlag) {
@@ -187,31 +194,27 @@ func Run() {
 	}
 
 	var err error
-	var errSilent error
-	if install {
+	if install || update {
 		if discord == nil {
-			discord, err = promptDiscord("patch", *locationFlag, *branchFlag, false)
+			action := "patch"
+			if update {
+				action = "repair"
+			}
+			discord, err = promptDiscord(action, *locationFlag, *branchFlag, false)
 			handlePromptError(err)
 		}
-		if err := <-githubDone; err != nil {
-			die(err.Error())
+		if !discord.IsPhoenix() {
+			if err := <-installer.InitGithubDownloader(); err != nil {
+				die(err.Error())
+			}
 		}
-		err = discord.Patch(installer.NewDownload(), false)
+		err = discord.Patch(installer.NewDownload(), update)
 	} else if uninstall {
 		if discord == nil {
 			discord, err = promptDiscord("unpatch", *locationFlag, *branchFlag, false)
 			handlePromptError(err)
 		}
-		errSilent = discord.Unpatch()
-	} else if update {
-		if discord == nil {
-			discord, err = promptDiscord("repair", *locationFlag, *branchFlag, false)
-			handlePromptError(err)
-		}
-		if err := <-githubDone; err != nil {
-			die(err.Error())
-		}
-		err = discord.Patch(installer.NewDownload(), true)
+		err = discord.Unpatch()
 	} else if installOpenAsar {
 		if discord == nil {
 			discord, err = promptDiscord("patch", *locationFlag, *branchFlag, false)
@@ -239,12 +242,6 @@ func Run() {
 			discord.ClearPendingRelaunch()
 		}
 		log.App.Error(err)
-		exitFailure()
-	}
-	if errSilent != nil {
-		if discord != nil {
-			discord.ClearPendingRelaunch()
-		}
 		exitFailure()
 	}
 
@@ -337,12 +334,27 @@ func handlePromptError(err error) {
 	log.FatalIfErr(err)
 }
 
-func electronInstalls(installs []*installer.DiscordInstall) []*installer.DiscordInstall {
-	return slices.DeleteFunc(installs, (*installer.DiscordInstall).IsPhoenix)
+func cliInstalls(installs []*installer.DiscordInstall) []*installer.DiscordInstall {
+	if runtimeFilter != "" {
+		return slices.DeleteFunc(installs, func(d *installer.DiscordInstall) bool {
+			return d.IsPhoenix() != (runtimeFilter == "phoenix")
+		})
+	}
+	// Preserve the Electron default for a shared branch or custom directory.
+	slices.SortStableFunc(installs, func(a, b *installer.DiscordInstall) int {
+		if a.IsPhoenix() == b.IsPhoenix() {
+			return 0
+		}
+		if a.IsPhoenix() {
+			return 1
+		}
+		return -1
+	})
+	return installs
 }
 
 func promptDiscord(action, dir, branch string, allowBack bool) (*installer.DiscordInstall, error) {
-	discords = electronInstalls(installer.FindDiscords())
+	discords := cliInstalls(installer.FindDiscords())
 
 	if branch == "auto" {
 		for _, b := range []string{"stable", "canary", "ptb"} {
@@ -352,7 +364,7 @@ func promptDiscord(action, dir, branch string, allowBack bool) (*installer.Disco
 				}
 			}
 		}
-		die("No Discord Electron install found. Before proceeding, make sure Discord is installed. snap is not supported!")
+		die("No Discord installation matches the selected runtime.")
 	}
 
 	if branch != "" {
@@ -361,15 +373,15 @@ func promptDiscord(action, dir, branch string, allowBack bool) (*installer.Disco
 				return install, nil
 			}
 		}
-		die("Discord Electron " + branch + " not found")
+		die("Discord " + branch + " not found for the selected runtime")
 	}
 
 	if dir != "" {
-		if matches := electronInstalls(installer.ParseCustomInstalls(dir)); len(matches) > 0 {
+		if matches := cliInstalls(installer.ParseCustomInstalls(dir)); len(matches) > 0 {
 			return matches[0], nil
 		}
 
-		die(dir + " is not a valid Discord Electron install. Hint: snap is not supported")
+		die(dir + " does not contain a matching Discord installation")
 	}
 
 	for {
@@ -380,7 +392,7 @@ func promptDiscord(action, dir, branch string, allowBack bool) (*installer.Disco
 
 		if idx < len(discords) {
 			selected := discords[idx]
-			discords = electronInstalls(installer.FindDiscords())
+			discords = cliInstalls(installer.FindDiscords())
 			if refreshed := installer.FindMatchingInstall(discords, selected); refreshed != nil {
 				return refreshed, nil
 			}
@@ -571,6 +583,9 @@ func runCustomLocation() (*installer.DiscordInstall, error) {
 
 func formatDiscordSelectItem(install *installer.DiscordInstall, maxItemWidth, maxDetailWidth int) (selectItem, bool) {
 	branch := install.DisplayName()
+	if install.IsPhoenix() {
+		branch += " [Phoenix]"
+	}
 	sep := " - "
 	badge := ""
 	if install.IsPatched {

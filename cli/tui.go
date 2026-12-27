@@ -298,12 +298,12 @@ func (m customLocationModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.errMsg = "Please enter a path to a Discord installation"
 				return m, nil
 			}
-			if matches := electronInstalls(installer.ParseCustomInstalls(raw)); len(matches) > 0 {
+			if matches := cliInstalls(installer.ParseCustomInstalls(raw)); len(matches) > 0 {
 				m.result = matches[0]
 				m.done = true
 				return m, tea.Quit
 			}
-			m.errMsg = "Invalid Discord Electron install! Hint: snap is not supported"
+			m.errMsg = "No matching Discord installation found."
 		}
 	}
 

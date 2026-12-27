@@ -9,6 +9,7 @@ package installer
 import (
 	"bytes"
 	"encoding/json"
+	"equilotl/installer/phoenix"
 	"equilotl/log"
 	"errors"
 	"fmt"
@@ -22,8 +23,6 @@ var baseDir string
 
 var FilesDirErr error
 var patcher string
-
-var ErrPhoenixUnsupported = errors.New("Illegalcord currently supports Discord Electron only. Select an Electron installation.")
 
 func init() {
 	if dir := os.Getenv("EQUICORD_USER_DATA_DIR"); dir != "" {
@@ -105,7 +104,7 @@ func (d *Download) UpdateBuilds() error {
 
 func (di *DiscordInstall) Patch(download *Download, repair bool) error {
 	if di.IsPhoenix() {
-		return ErrPhoenixUnsupported
+		return di.InstallPhoenix(download, os.Getenv("ILLEGALCORD_PHOENIX_LIB"))
 	}
 	if IsDevInstall && !isIllegalcordCheckout(path.Dir(path.Dir(patcher))) {
 		return errors.New("Select an Illegalcord checkout to install a development build.")
@@ -302,14 +301,18 @@ func unpatchAppAsar(dir string) (errOut error) {
 }
 
 func (di *DiscordInstall) Unpatch() error {
-	if di.IsPhoenix() {
-		return ErrPhoenixUnsupported
+	if di.IsPhoenix() && !di.IsPatched {
+		return errors.New("this Discord Phoenix installation is not patched")
 	}
 	log.Patch.Info("Unpatching " + di.Path + "...")
 
 	preparePatch(di)
 
-	if err := unpatchAppAsar(di.resourcesPath); err != nil {
+	if di.IsPhoenix() {
+		if err := phoenix.Uninstall(di.phoenixExe); err != nil {
+			return checkSharingViolation(err)
+		}
+	} else if err := unpatchAppAsar(di.resourcesPath); err != nil {
 		return err
 	}
 

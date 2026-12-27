@@ -166,8 +166,6 @@ func installStatus(d *installer.DiscordInstall, health installer.InstallHealth) 
 	}
 
 	switch {
-	case d.IsPhoenix():
-		status("Unsupported", "warning", yellow)
 	case health.Issue != "":
 		status("Needs repair", "warning", yellow)
 	case health.DevRoot != "" && d.IsPatched:
