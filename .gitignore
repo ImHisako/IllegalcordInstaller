@@ -5,4 +5,5 @@ vencord
 *.old
 vendor
 build
+/installer/phoenix/bundle/*/
 .DS_Store

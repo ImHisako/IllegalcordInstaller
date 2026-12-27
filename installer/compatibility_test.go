@@ -2,8 +2,10 @@ package installer
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"equilotl/installer/phoenix"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -17,84 +19,50 @@ func TestReleaseSources(t *testing.T) {
 	if releaseUrl != "https://api.github.com/repos/ImHisako/Illegalcord/releases/latest" {
 		t.Fatalf("unexpected client release source %q", releaseUrl)
 	}
-	if phoenixReleaseURL != "https://api.github.com/repos/ImHisako/Illegalcord-2/releases/tags/devbuild" {
-		t.Fatalf("unexpected Phoenix release source %q", phoenixReleaseURL)
+	if PhoenixRepo != "https://github.com/ImHisako/Illegalcord-2" {
+		t.Fatalf("unexpected Phoenix repository %q", PhoenixRepo)
 	}
 	if installerReleaseUrl != "https://api.github.com/repos/ImHisako/IllegalcordInstaller/releases/latest" {
 		t.Fatalf("unexpected installer release source %q", installerReleaseUrl)
 	}
 }
 
-type releaseTransport func(*http.Request) (*http.Response, error)
-
-func (f releaseTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return f(req)
-}
-
 func TestPhoenixLibrary(t *testing.T) {
-	oldClient := httpClient
-	t.Cleanup(func() { httpClient = oldClient })
-	const payload = "Phoenix library fixture"
-	want := "https://github.com/ImHisako/Illegalcord-2/releases/download/devbuild/" + phoenix.LibName
-	source := want
-	requests := 0
-	httpClient = &http.Client{Transport: releaseTransport(func(r *http.Request) (*http.Response, error) {
-		requests++
-		w := httptest.NewRecorder()
-		switch r.URL.String() {
-		case phoenixReleaseURL:
-			json.NewEncoder(w).Encode(githubRelease{TagName: "devbuild", Assets: []releaseAsset{
-				{Name: "desktop.asar", DownloadURL: "https://example.invalid/desktop.asar"},
-				{Name: phoenix.LibName, DownloadURL: source, Size: int64(len(payload))},
-			}})
-		case want:
-			fmt.Fprint(w, payload)
-		default:
-			t.Fatalf("unexpected download %q", r.URL)
-		}
-		return w.Result(), nil
-	})}
-	got, err := NewDownload().phoenixLibrary("")
-	if err != nil || string(got) != payload || requests != 2 {
-		t.Fatalf("bad Phoenix download: %q, requests %d, %v", got, requests, err)
-	}
-	source = "https://example.invalid/releases/download/devbuild/" + phoenix.LibName
-	if _, err := NewDownload().phoenixLibrary(""); err == nil || requests != 3 {
-		t.Fatal("accepted a different repository for the Phoenix asset")
-	}
-	local := filepath.Join(t.TempDir(), phoenix.LibName)
-	writeTestFile(t, local, []byte("local"))
-	got, err = NewDownload().phoenixLibrary(local)
-	if err != nil || string(got) != "local" || requests != 3 {
-		t.Fatalf("bad local library: %q, requests %d, %v", got, requests, err)
-	}
-}
-
-func TestPhoenixMissingRelease(t *testing.T) {
 	t.Setenv("ILLEGALCORD_PHOENIX_LIB", "")
-	oldClient := httpClient
-	t.Cleanup(func() { httpClient = oldClient })
-	requests := 0
-	httpClient = &http.Client{Transport: releaseTransport(func(r *http.Request) (*http.Response, error) {
-		requests++
-		if r.URL.String() != phoenixReleaseURL {
-			t.Fatalf("unexpected fallback %q", r.URL)
-		}
-		w := httptest.NewRecorder()
-		w.WriteHeader(http.StatusNotFound)
-		return w.Result(), nil
-	})}
-	exe := filepath.Join(t.TempDir(), "phoenix")
+	dir := t.TempDir()
+	local := filepath.Join(dir, phoenix.LibName)
+	writeTestFile(t, local, []byte("local"))
+	got, err := phoenixLibrary(local)
+	if err != nil || string(got) != "local" {
+		t.Fatalf("bad local library: %q, %v", got, err)
+	}
+	archive := filepath.Join(dir, "desktop.asar")
+	writeTestFile(t, archive, []byte("Electron"))
+	if _, err := phoenixLibrary(archive); err == nil {
+		t.Fatal("an Electron archive cannot be used for Phoenix")
+	}
+	exe := filepath.Join(dir, "phoenix")
 	writeTestFile(t, exe, []byte("original"))
 	di := DiscordInstall{phoenixExe: exe}
 	for _, repair := range []bool{false, true} {
 		d := NewDownload()
-		if err := di.Patch(d, repair); err == nil || !strings.Contains(err.Error(), "ImHisako/Illegalcord-2") || !d.CanCancel() {
-			t.Fatalf("expected missing devbuild before applying, got %v", err)
+		d.Cancel()
+		err := di.Patch(d, repair)
+		if HasPhoenixLibrary() {
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("expected bundled library to be ready before cancellation: %v", err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), "ILLEGALCORD_PHOENIX_LIB") {
+			t.Fatalf("missing local build instructions: %v", err)
 		}
 	}
-	if requests != 2 || di.IsPatched {
-		t.Fatalf("unexpected fallback or change: requests %d, patched %t", requests, di.IsPatched)
+	t.Setenv("ILLEGALCORD_PHOENIX_LIB", local)
+	if !HasPhoenixLibrary() {
+		t.Fatal("local Phoenix build should be available")
+	}
+	writeTestFile(t, local, nil)
+	if err := di.Patch(NewDownload(), false); err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("an explicit local build must take precedence over the bundle: %v", err)
 	}
 	assertTestFile(t, exe, []byte("original"))
 }

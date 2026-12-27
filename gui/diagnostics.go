@@ -59,9 +59,6 @@ func (a *app) actionError(target *installer.DiscordInstall, kind action, err err
 		d.message = "Free up some disk space, then retry."
 	case errors.As(err, &dns):
 		d.message = "Could not resolve the download server. Check your connection and DNS settings."
-	case target.IsPhoenix() && errors.As(err, &download):
-		d.message = "Could not download the Illegalcord-2 devbuild. If it hasn't been published yet, choose Install local build on the Phoenix tab."
-		d.support = installer.PhoenixRepo + "/releases"
 	case errors.As(err, &download):
 		d.message = "Could not install the latest Illegalcord build. Check your network connection and retry."
 	case strings.Contains(err.Error(), "Failed to grant Discord Flatpak access"):

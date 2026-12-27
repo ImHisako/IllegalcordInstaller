@@ -3,10 +3,21 @@ package phoenix
 import (
 	"encoding/json"
 	"equilotl/installer/internal/appversion"
+	"fmt"
 	"os"
 	path "path/filepath"
 	"strings"
 )
+
+var BundledCommit string
+var readBundle func() ([]byte, error)
+
+func BundledLibrary() ([]byte, error) {
+	if BundledCommit == "" || readBundle == nil {
+		return nil, fmt.Errorf("this installer has no bundled Illegalcord-2 build. Select a local build or set ILLEGALCORD_PHOENIX_LIB to the path of %s", LibName)
+	}
+	return readBundle()
+}
 
 func ParseApp(dir string) (exe, channel string) {
 	b, err := os.ReadFile(path.Join(dir, "discord-packaging.json"))

@@ -20,7 +20,6 @@ const (
 	SupportURL       = InstallerRepo + "/issues"
 
 	releaseUrl          = "https://api.github.com/repos/" + clientProject + "/releases/latest"
-	phoenixReleaseURL   = "https://api.github.com/repos/" + phoenixProject + "/releases/tags/devbuild"
 	installerReleaseUrl = "https://api.github.com/repos/" + installerProject + "/releases/latest"
 )
 

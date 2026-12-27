@@ -11,6 +11,7 @@ package cli
 import (
 	"equilotl/buildinfo"
 	"equilotl/installer"
+	"equilotl/installer/phoenix"
 	"equilotl/log"
 	"errors"
 	"flag"
@@ -102,6 +103,9 @@ func Run() {
 			styleGreen.Sprint(buildinfo.InstallerTag),
 			styleFaint.Sprint("("+buildinfo.InstallerGitHash+")"),
 		)
+		if phoenix.BundledCommit != "" {
+			fmt.Println("Bundled Illegalcord-2 (main)", phoenix.BundledCommit)
+		}
 		fmt.Println("Copyright (C) 2026 ImHisako & Illegalcord contributors")
 		fmt.Println("Copyright (C) 2026 Vendicated, thororen1234, Vencord, and Equicord contributors")
 		fmt.Println("License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.")

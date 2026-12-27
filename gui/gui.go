@@ -11,6 +11,7 @@ package gui
 import (
 	"equilotl/buildinfo"
 	"equilotl/installer"
+	"equilotl/installer/phoenix"
 	"equilotl/log"
 	"fmt"
 	"math"
@@ -265,7 +266,7 @@ func divider() {
 	ui.Text("|").Style(s.TextColor(grey0))
 }
 
-func metadata(info releaseInfo, phoenix bool) {
+func metadata(info releaseInfo, isPhoenix bool) {
 	tag := buildinfo.InstallerTag
 	hash := buildinfo.InstallerGitHash
 	hasTag := tag != "" && tag != buildinfo.VersionUnknown
@@ -278,11 +279,16 @@ func metadata(info releaseInfo, phoenix bool) {
 	if hasHash {
 		commitLink("Installer", installerRepo, hash)
 	}
-	if phoenix {
+	if isPhoenix {
 		if hasTag || hasHash {
 			divider()
 		}
-		urlLink("Illegalcord-2 for Phoenix", installer.PhoenixRepo)
+		if phoenix.BundledCommit != "" {
+			ui.Text("Bundled Illegalcord-2:")
+			commitLink("Illegalcord-2", installer.PhoenixRepo, phoenix.BundledCommit)
+		} else {
+			urlLink("Illegalcord-2 for Phoenix", installer.PhoenixRepo+"/tree/main")
+		}
 		return
 	}
 

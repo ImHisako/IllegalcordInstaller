@@ -102,6 +102,49 @@ func (d *Download) UpdateBuilds() error {
 	return nil
 }
 
+func HasPhoenixLibrary() bool {
+	return phoenix.BundledCommit != "" || os.Getenv("ILLEGALCORD_PHOENIX_LIB") != ""
+}
+
+func phoenixLibrary(file string) ([]byte, error) {
+	var lib []byte
+	var err error
+	if file == "" {
+		lib, err = phoenix.BundledLibrary()
+	} else {
+		if path.Base(file) != phoenix.LibName {
+			return nil, fmt.Errorf("select %s built from %s", phoenix.LibName, phoenixProject)
+		}
+		lib, err = os.ReadFile(file)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(lib) == 0 {
+		return nil, fmt.Errorf("%s is empty", phoenix.LibName)
+	}
+	return lib, nil
+}
+
+func (di *DiscordInstall) InstallPhoenix(d *Download, file string) error {
+	if !di.IsPhoenix() {
+		return errors.New("select a Discord Phoenix installation")
+	}
+	lib, err := phoenixLibrary(file)
+	if err != nil {
+		return err
+	}
+	if err = d.beginApply(); err != nil {
+		return err
+	}
+	preparePatch(di)
+	if err = phoenix.Install(di.phoenixExe, lib); err != nil {
+		return checkSharingViolation(err)
+	}
+	di.IsPatched = true
+	return nil
+}
+
 func (di *DiscordInstall) Patch(download *Download, repair bool) error {
 	if di.IsPhoenix() {
 		return di.InstallPhoenix(download, os.Getenv("ILLEGALCORD_PHOENIX_LIB"))

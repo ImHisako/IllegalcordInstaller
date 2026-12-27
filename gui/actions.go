@@ -75,6 +75,12 @@ func (a *app) actions() {
 	ui.Row().Style(s.Gap(10), s.Wrap(true)).Children(func() {
 		var primary ui.Element
 		switch {
+		case d.IsPhoenix() && !installer.HasPhoenixLibrary():
+			primary = add(installLocal, "folder_open", "Select "+phoenix.LibName+" built from ImHisako/Illegalcord-2")
+		case d.IsPhoenix() && d.IsPatched:
+			primary = add(repair, "build", "Reinstall the included Illegalcord-2 build")
+		case d.IsPhoenix():
+			primary = add(install, "extension", "Install the included Illegalcord-2 build")
 		case health.DevRoot != "" && (!d.IsPatched || health.NeedsBuild):
 			primary = add(build, "build", "Build Illegalcord from "+health.DevRoot)
 		case health.DevRoot != "":
@@ -94,7 +100,7 @@ func (a *app) actions() {
 		if health.DevRoot != "" {
 			add(pullRebuild, "file_download", "Fast-forward the current branch and rebuild Illegalcord")
 		}
-		if d.IsPhoenix() {
+		if d.IsPhoenix() && installer.HasPhoenixLibrary() {
 			add(installLocal, "folder_open", "Select "+phoenix.LibName+" built from ImHisako/Illegalcord-2")
 		}
 		if d.IsPatched {
@@ -186,12 +192,14 @@ func (a *app) perform(kind action) {
 		}
 		work = func() error { return target.BuildDev(health.DevRoot, kind == pullRebuild) }
 	case install, repair:
-		op.stage = "Patching " + target.DisplayName()
-		op.downloadLabel = "Downloading Illegalcord"
 		if target.IsPhoenix() {
-			op.downloadLabel = "Loading Illegalcord-2 for Phoenix"
+			op.stage = "Installing Illegalcord-2 for Phoenix"
+			work = func() error { return target.Patch(installer.NewDownload(), kind == repair) }
+		} else {
+			op.stage = "Patching " + target.DisplayName()
+			op.downloadLabel = "Downloading Illegalcord"
+			work = func() error { return target.Patch(op.download, kind == repair) }
 		}
-		work = func() error { return target.Patch(op.download, kind == repair) }
 	case installLocal:
 		files, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Parent: mygo.CurrentWindow(),

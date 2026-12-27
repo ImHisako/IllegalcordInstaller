@@ -7,7 +7,6 @@
 package installer
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +16,6 @@ import (
 	path "path/filepath"
 	"regexp"
 
-	"equilotl/installer/phoenix"
 	"equilotl/log"
 )
 
@@ -40,13 +38,9 @@ var LatestHash = "Unknown"
 var IsDevInstall bool
 
 func getGithubRelease(url string) (*githubRelease, error) {
-	return getGithubReleaseContext(context.Background(), url)
-}
-
-func getGithubReleaseContext(ctx context.Context, url string) (*githubRelease, error) {
 	log.Updates.Debug("Fetching", url)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		log.Updates.Error("Failed to create request:", err)
 		return nil, err
@@ -198,54 +192,5 @@ func (d *Download) installLatestBuilds() error {
 	}
 	_ = fixOwnership(patcher)
 	InstalledHash = LatestHash
-	return nil
-}
-
-// Phoenix publishes a native library under a prerelease tag, independently of Electron.
-func (d *Download) phoenixLibrary(file string) ([]byte, error) {
-	if file == "" {
-		release, err := getGithubReleaseContext(d.ctx, phoenixReleaseURL)
-		if err != nil {
-			return nil, DownloadError{fmt.Errorf("could not fetch %s devbuild: %w. For a local build, set ILLEGALCORD_PHOENIX_LIB to the path of %s", phoenixProject, err, phoenix.LibName)}
-		}
-		for _, asset := range release.Assets {
-			if asset.Name == phoenix.LibName && asset.DownloadURL != PhoenixRepo+"/releases/download/devbuild/"+phoenix.LibName {
-				return nil, DownloadError{fmt.Errorf("unexpected source for %s devbuild", phoenixProject)}
-			}
-		}
-		file, err = d.downloadAsset("", release, phoenix.LibName)
-		if err != nil {
-			return nil, DownloadError{err}
-		}
-		defer os.Remove(file)
-	} else if path.Base(file) != phoenix.LibName {
-		return nil, fmt.Errorf("select %s built from %s", phoenix.LibName, phoenixProject)
-	}
-	lib, err := os.ReadFile(file)
-	if err != nil {
-		return nil, err
-	}
-	if len(lib) == 0 {
-		return nil, fmt.Errorf("%s is empty", phoenix.LibName)
-	}
-	return lib, nil
-}
-
-func (di *DiscordInstall) InstallPhoenix(d *Download, file string) error {
-	if !di.IsPhoenix() {
-		return errors.New("select a Discord Phoenix installation")
-	}
-	lib, err := d.phoenixLibrary(file)
-	if err != nil {
-		return err
-	}
-	if err = d.beginApply(); err != nil {
-		return err
-	}
-	preparePatch(di)
-	if err = phoenix.Install(di.phoenixExe, lib); err != nil {
-		return checkSharingViolation(err)
-	}
-	di.IsPatched = true
 	return nil
 }

@@ -15,7 +15,60 @@ permissions:
   actions: read # SignPath fetches the unsigned artifact through the workflow token
 
 jobs:
+  build-phoenix:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            platform: windows-amd64
+            library: equicord.dll
+          - runner: ubuntu-24.04
+            platform: linux-amd64
+            library: libequicord.so
+          - runner: macos-latest
+            platform: darwin-arm64
+            library: libequicord.dylib
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.platform == 'darwin-arm64' }}
+    steps:
+      - name: Check out Illegalcord-2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ImHisako/Illegalcord-2
+          ref: main
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Build native Phoenix library
+        shell: bash
+        run: |
+          pnpm --dir plugins install --frozen-lockfile
+          pnpm --dir plugins run bundle
+          cargo build --release --locked -p equicord-loader
+          test -s "target/release/${{ matrix.library }}"
+          git rev-parse HEAD > target/release/commit.txt
+
+      - name: Upload native library and source revision
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: phoenix-${{ matrix.platform }}
+          if-no-files-found: error
+          path: |
+            target/release/${{ matrix.library }}
+            target/release/commit.txt
+
   build-linux:
+    needs: build-phoenix
     runs-on: ubuntu-24.04
     env:
       CGO_CFLAGS: -O2 -g -march=x86-64 -mtune=generic
@@ -38,6 +91,12 @@ jobs:
           key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
           restore-keys: |
             ${{ runner.os }}-go-
+
+      - name: Include Phoenix for Linux x64
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: phoenix-linux-amd64
+          path: installer/phoenix/bundle/linux-amd64
 
       - name: Build GUI (X11)
         run:
@@ -93,6 +152,7 @@ jobs:
             IllegalotlCli-linux-arm64
 
   build-mac-dmg:
+    needs: build-phoenix
     continue-on-error: true
     runs-on: macos-26-intel
 
@@ -148,6 +208,13 @@ jobs:
       - name: Install Go dependencies
         if: steps.mac_signing.outputs.enabled == 'true'
         run: go mod download
+
+      - name: Include Phoenix for Apple Silicon
+        if: steps.mac_signing.outputs.enabled == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: phoenix-darwin-arm64
+          path: installer/phoenix/bundle/darwin-arm64
 
       - name: Import signing certificate
         if: steps.mac_signing.outputs.enabled == 'true'
@@ -252,6 +319,7 @@ jobs:
             build/IllegalotlCli-universal
 
   build-windows:
+    needs: build-phoenix
     runs-on: windows-latest
 
     outputs:
@@ -294,6 +362,12 @@ jobs:
         run: |
           go mod download
           go install github.com/tc-hib/go-winres@d743268d7ea168077ddd443c4240562d4f5e8c3e  # v0.3.3
+
+      - name: Include Phoenix for Windows x64
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: phoenix-windows-amd64
+          path: installer/phoenix/bundle/windows-amd64
 
       - name: Build GUI
         shell: bash

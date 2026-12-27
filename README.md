@@ -9,9 +9,9 @@ Based on [Equilotl](https://github.com/Equicord/Equilotl). Installer executables
 Choose the **Electron** or **Phoenix** tab in the GUI. The CLI accepts `--runtime electron` and `--runtime phoenix`. When both runtimes match a branch or folder, the CLI defaults to Electron.
 
 - **Electron** downloads `desktop.asar` from [ImHisako/Illegalcord](https://github.com/ImHisako/Illegalcord/releases/latest).
-- **Phoenix** installs the native library from the [ImHisako/Illegalcord-2 devbuild](https://github.com/ImHisako/Illegalcord-2/releases/tag/devbuild). Use **Repair** to fetch the current build again. OpenAsar is available only for Electron.
+- **Phoenix** installs the library bundled with the installer. The release workflow compiles [ImHisako/Illegalcord-2 on main](https://github.com/ImHisako/Illegalcord-2/tree/main) for Windows x64, Linux x64 and macOS ARM64. The Phoenix tab links to the included commit. **Repair** reinstalls that build. To get a newer build, update the installer or select a local build. OpenAsar is available only for Electron.
 
-If the Phoenix devbuild is unavailable, choose **Install local build** and select a library built from [ImHisako/Illegalcord-2](https://github.com/ImHisako/Illegalcord-2). For the CLI, set `ILLEGALCORD_PHOENIX_LIB` to the file path. The build keeps its original filename, `equicord.dll` on Windows, `libequicord.so` on Linux or `libequicord.dylib` on macOS.
+For a custom build or an installer without a bundled library, choose **Install local build**. For the CLI, set `ILLEGALCORD_PHOENIX_LIB` to the full path of a compatible library. The project keeps its original filename, `equicord.dll` on Windows, `libequicord.so` on Linux or `libequicord.dylib` on macOS.
 
 Windows
 
@@ -37,6 +37,8 @@ Linux
 ## Building from source
 
 Use [Go](https://go.dev/doc/install) 1.27.3 or later. The native GUI and CLI both build with CGO disabled.
+
+To include Phoenix in a local installer, build the library from [Illegalcord-2 main](https://github.com/ImHisako/Illegalcord-2/tree/main) using the `build-phoenix` job in the [release workflow](.github/workflows/release.yml) as a guide. Before building the Go executable, copy the library and its `commit.txt` into `installer/phoenix/bundle/<GOOS>-<GOARCH>/` for the target platform, for example `installer/phoenix/bundle/windows-amd64/`.
 
 ### Windows (PowerShell)
 
