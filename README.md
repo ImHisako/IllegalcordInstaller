@@ -6,6 +6,8 @@ Based on [Equilotl](https://github.com/Equicord/Equilotl). Installer executables
 
 ## Usage
 
+Select a Discord **Electron** installation. The Phoenix tab shows detected installations for reference. Illegalcord does not currently publish a Phoenix library.
+
 Windows
 
 | | X64 | ARM64 |
@@ -13,10 +15,9 @@ Windows
 | GUI | [Download](https://github.com/ImHisako/IllegalcordInstaller/releases/latest/download/Illegalotl.exe) | [Download](https://github.com/ImHisako/IllegalcordInstaller/releases/latest/download/Illegalotl-arm64.exe) |
 | CLI | [Download](https://github.com/ImHisako/IllegalcordInstaller/releases/latest/download/IllegalotlCli.exe) | [Download](https://github.com/ImHisako/IllegalcordInstaller/releases/latest/download/IllegalotlCli-arm64.exe) |
 
-MacOS
+macOS
 
-No MacOS Version because i don't like Mac. 
-Jk i don't have the developer cert of apple, because their ToS and Policy is a joke. so install illegalcord from the dev build.
+Signed macOS packages are only published when Apple signing and notarization are configured. Otherwise, build from source.
 
 Linux
 
@@ -30,69 +31,26 @@ Linux
 
 ## Building from source
 
-### Prerequisites
+Use [Go](https://go.dev/doc/install) 1.27.3 or later. The native GUI and CLI both build with CGO disabled.
 
-You need to install the [Go programming language](https://go.dev/doc/install) and GCC, the GNU Compiler Collection (MinGW on Windows)
+### Windows (PowerShell)
 
-<details>
-<summary>Additionally, if you're using Linux, you have to install some additional dependencies:</summary>
-
-The Linux GUI uses the x86-64 GLFW and ImGui libraries bundled with cimgui-go.
-
-```sh
-apt install -y libgl-dev libx11-dev
-dnf install libglvnd-devel libX11-devel
-```
-
-</details>
-
-### Building
-
-#### Install dependencies
-
-```sh
-go mod tidy
-```
-
-#### Build the GUI
-
-##### Windows
-
-Install [MSYS2](https://www.msys2.org), open the **MSYS2 MINGW64** shell and run:
-
-```sh
-pacman -S --needed git make mingw-w64-x86_64-gcc mingw-w64-x86_64-go
+```powershell
+$env:CGO_ENABLED = "0"
 go install github.com/tc-hib/go-winres@v0.3.3
-export PATH="$PATH:$(go env GOPATH)/bin"
+& "$(go env GOPATH)\bin\go-winres.exe" make --arch $(go env GOARCH)
+go build -ldflags "-H=windowsgui" -o build/Illegalotl.exe .
+go build -tags cli -o build/IllegalotlCli.exe .
+```
+
+### Linux and macOS
+
+```sh
 make GUI=1
 make GUI=0
 ```
 
-This writes `build/Illegalotl.exe` and `build/IllegalotlCli.exe`. The GUI dependencies bundle native libraries for Windows x64, Linux x64, and macOS x64/ARM64. The release workflow builds the additional native libraries needed for Windows and Linux ARM64 GUIs from the verified Go module sources. Local ARM64 GUI builds need these libraries too; the CLI can be built for ARM64 with `CGO_ENABLED=0`.
-
-If you'd rather not use MSYS2, any MinGW toolchain works by pointing cgo at it, for example LLVM's clang with a MinGW sysroot:
-
-```sh
-CGO_LDFLAGS=-lwinpthread CC="clang --target=x86_64-w64-windows-gnu" CXX="clang++ --target=x86_64-w64-windows-gnu" \
-  CGO_ENABLED=1 go build -tags "static gui" -ldflags "-s -w -H=windowsgui -extldflags=-static" -o Illegalotl.exe
-```
-
-##### Mac / Linux
-
-On Linux the same binary selects X11 or Wayland at startup.
-
-```sh
-make GUI=1
-```
-
-#### Build the CLI
-
-```
-make GUI=0
-```
-
-You might want to pass some flags to this command to get a better build.
-See [the GitHub workflow](https://github.com/ImHisako/IllegalcordInstaller/blob/main/.github/workflows/release.yml) for what flags I pass or if you want more precise instructions
+See the [release workflow](.github/workflows/release.yml) for platform-specific builds and signing options.
 
 ## Compatibility
 

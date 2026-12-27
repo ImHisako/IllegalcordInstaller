@@ -1,9 +1,7 @@
 {
   "RT_GROUP_ICON": {
-    "APP": {
-      "0000": [
-        "icon.png"
-      ]
+    "#1": {
+      "0000": "icon.ico"
     }
   },
   "RT_MANIFEST": {
@@ -12,7 +10,7 @@
         "description": "An Installer for the Illegalcord Discord Mod",
         "minimum-os": "win10",
         "execution-level": "as invoker",
-        "dpi-awareness": "system"
+        "dpi-awareness": "per monitor v2"
       }
     }
   },

@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build-linux:
-    runs-on: ubuntu-latest # Go without CGO seems to not depend on glibc, so building on latest should be fine
+    runs-on: ubuntu-24.04
     env:
       CGO_CFLAGS: -O2 -g -march=x86-64 -mtune=generic
       CGO_CXXFLAGS: -O2 -g -march=x86-64 -mtune=generic
@@ -28,7 +28,7 @@ jobs:
       - name: Install Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: "1.26"
+          go-version: "1.27.3"
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -39,34 +39,23 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-go-
 
-      - name: Install Linux dependencies
-        run: |
-          sudo apt update
-          sudo apt install -y pkg-config libsdl2-dev libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libglx-dev libgl1-mesa-dev libxxf86vm-dev libglfw3-dev libwayland-dev libwayland-egl1 libegl-dev libxkbcommon-dev wayland-protocols extra-cmake-modules
-
-      - name: Install Go dependencies
-        run: go get -v
-
-      - name: Recreate vendor dependencies
-        run: go mod vendor
-
       - name: Build GUI (X11)
         run:
-          CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -v -tags static -ldflags "-s
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -v -tags static -ldflags "-s
           -w -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse
           HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o
           Illegalotl-x11
 
       - name: Build GUI (Wayland)
         run:
-          CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -v -tags "static wayland"
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -v -tags "static wayland"
           -ldflags "-s -w -X 'equilotl/buildinfo.InstallerGitHash=$(git
           rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{
           github.ref_name }}'" -o Illegalotl-wayland
 
       - name: Build GUI (Combined)
         run:
-          CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -v -tags "static combined"
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -v -tags "static combined"
           -ldflags "-s -w -X 'equilotl/buildinfo.InstallerGitHash=$(git
           rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{
           github.ref_name }}'" -o Illegalotl
@@ -77,6 +66,13 @@ jobs:
           -w -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse
           HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o
           IllegalotlCli-linux
+
+      - name: Build ARM64
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -v -tags static -ldflags "-s -w -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o Illegalotl-x11-arm64
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -v -tags "static wayland" -ldflags "-s -w -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o Illegalotl-wayland-arm64
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -v -tags "static combined" -ldflags "-s -w -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o Illegalotl-arm64
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -v -tags "cli" -ldflags "-s -w -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o IllegalotlCli-linux-arm64
 
       - name: Update executable
         run: |
@@ -91,206 +87,14 @@ jobs:
             Illegalotl-wayland
             Illegalotl
             IllegalotlCli-linux
-
-  build-linux-arm64:
-    runs-on: ubuntu-24.04-arm # Build the GUI libraries from source for ARM64
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: "1.26"
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: ${{ runner.os }}-arm64-go-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-arm64-go-
-
-      - name: Install Linux GUI dependencies
-        run: |
-          sudo apt update
-          sudo apt install -y build-essential cmake pkg-config libsdl2-dev libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libglx-dev libgl1-mesa-dev libxxf86vm-dev libwayland-dev libwayland-egl1 libegl-dev libxkbcommon-dev wayland-protocols extra-cmake-modules
-
-      - name: Install Go dependencies
-        run: go get -v
-
-      - name: Recreate vendor dependencies
-        run: |
-          go mod vendor
-          git apply --ignore-whitespace patches/linux-arm64.patch
-          python .github/scripts/patch-cimgui-char-type.py
-
-      - name: Build ARM64 GUI libraries
-        run: bash .github/scripts/build-linux-arm64-gui.sh
-
-      - name: Build GUI (X11)
-        run: CGO_ENABLED=1 GOOS=linux GOARCH=arm64 go build -v -tags static -ldflags "-s -w -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o Illegalotl-x11-arm64
-
-      - name: Build GUI (Wayland)
-        run: CGO_ENABLED=1 GOOS=linux GOARCH=arm64 go build -v -tags "static wayland" -ldflags "-s -w -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o Illegalotl-wayland-arm64
-
-      - name: Build GUI (Combined)
-        run: CGO_ENABLED=1 GOOS=linux GOARCH=arm64 go build -v -tags "static combined" -ldflags "-s -w -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o Illegalotl-arm64
-
-      - name: Build CLI
-        run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -v -tags "cli" -ldflags "-s -w -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o IllegalotlCli-linux-arm64
-
-      - name: Update executable
-        run: |
-          chmod +x Illegalotl*
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: Illegalotl-linux-arm64
-          path: |
             Illegalotl-x11-arm64
             Illegalotl-wayland-arm64
             Illegalotl-arm64
             IllegalotlCli-linux-arm64
 
-  build-mac:
-    continue-on-error: true
-    runs-on: ${{ matrix.runner }}
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: macos-15-intel
-            artifact_name: Illegalotl-macos
-            dmg_name: Illegalotl-x64.dmg
-          - arch: arm64
-            runner: macos-latest
-            artifact_name: Illegalotl-macos-arm64
-            dmg_name: Illegalotl-arm64.dmg
-
-    steps:
-      - name: Check macOS signing configuration
-        id: mac_signing
-        env:
-          APPLE_SIGNING_CERT: ${{ secrets.APPLE_SIGNING_CERT }}
-          APPLE_SIGNING_CERT_PASSWORD: ${{ secrets.APPLE_SIGNING_CERT_PASSWORD }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: |
-          missing=""
-          [ -z "$APPLE_SIGNING_CERT" ] && missing="$missing APPLE_SIGNING_CERT"
-          [ -z "$APPLE_SIGNING_CERT_PASSWORD" ] && missing="$missing APPLE_SIGNING_CERT_PASSWORD"
-          [ -z "$APPLE_API_KEY" ] && missing="$missing APPLE_API_KEY"
-          [ -z "$APPLE_API_KEY_ID" ] && missing="$missing APPLE_API_KEY_ID"
-          [ -z "$APPLE_API_ISSUER" ] && missing="$missing APPLE_API_ISSUER"
-
-          if [ -n "$missing" ]; then
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Skipping macOS build because these Apple signing/notarization secrets are missing:$missing"
-            exit 0
-          fi
-
-          echo "enabled=true" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout code
-        if: steps.mac_signing.outputs.enabled == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Go
-        if: steps.mac_signing.outputs.enabled == 'true'
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: "1.26.2"
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.mac_signing.outputs.enabled == 'true'
-        with:
-          path: |
-            ~/Library/Caches/go-build
-            ~/go/pkg/mod
-          key: ${{ runner.os }}-${{ matrix.arch }}-go-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ matrix.arch }}-go-
-
-      - name: Install dependencies
-        if: steps.mac_signing.outputs.enabled == 'true'
-        run: brew install sdl2 create-dmg
-
-      - name: Install Go dependencies
-        if: steps.mac_signing.outputs.enabled == 'true'
-        run: go get -v
-
-      - name: Import signing certificate
-        if: steps.mac_signing.outputs.enabled == 'true'
-        env:
-          APPLE_SIGNING_CERT: ${{ secrets.APPLE_SIGNING_CERT }}
-          APPLE_SIGNING_CERT_PASSWORD: ${{ secrets.APPLE_SIGNING_CERT_PASSWORD }}
-        run: |
-          CERTIFICATE_PATH="$RUNNER_TEMP/certificate.p12"
-          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
-          CERTIFICATE_DATA="${APPLE_SIGNING_CERT#data:*;base64,}"
-
-          decode_certificate() {
-            printf "%s" "$CERTIFICATE_DATA" | base64 --decode > "$CERTIFICATE_PATH" 2>/dev/null && return 0
-            printf "%s" "$CERTIFICATE_DATA" | base64 -D > "$CERTIFICATE_PATH"
-          }
-
-          if ! decode_certificate || [ ! -s "$CERTIFICATE_PATH" ]; then
-            echo "::error::APPLE_SIGNING_CERT did not decode to a valid .p12 file."
-            exit 1
-          fi
-
-          security create-keychain -p "" "$KEYCHAIN_PATH"
-          security default-keychain -s "$KEYCHAIN_PATH"
-          security unlock-keychain -p "" "$KEYCHAIN_PATH"
-
-          if ! security import "$CERTIFICATE_PATH" -k "$KEYCHAIN_PATH" -P "$APPLE_SIGNING_CERT_PASSWORD" -T /usr/bin/codesign; then
-            echo "::error::Could not import APPLE_SIGNING_CERT. Verify that it is a base64-encoded .p12 and that APPLE_SIGNING_CERT_PASSWORD matches the export password."
-            exit 1
-          fi
-
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "" "$KEYCHAIN_PATH"
-          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
-          rm "$CERTIFICATE_PATH"
-
-      - name: Build DMG
-        if: steps.mac_signing.outputs.enabled == 'true'
-        run: |
-          make ARCH=${{ matrix.arch }} GUI=1 DMG=1 IDENTITY="Developer ID Application" VERSION=${{ github.ref_name }}
-          mv build/Illegalotl.dmg ${{ matrix.dmg_name }}
-
-      - name: Notarize the DMG
-        if: steps.mac_signing.outputs.enabled == 'true'
-        env:
-          API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: |
-          echo "$API_KEY" > apple.p8
-          xcrun notarytool submit ${{ matrix.dmg_name }} --key apple.p8 --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" --wait
-          for i in 1 2 3 4 5; do xcrun stapler staple "${{ matrix.dmg_name }}" && break; [ "$i" = 5 ] && exit 1; sleep 20; done
-          rm apple.p8
-
-      - name: Clean up signing keychain
-        if: always() && steps.mac_signing.outputs.enabled == 'true'
-        run: security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true
-
-      - name: Upload artifact
-        if: steps.mac_signing.outputs.enabled == 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: ${{ matrix.artifact_name }}
-          path: ${{ matrix.dmg_name }}
-
   build-mac-dmg:
     continue-on-error: true
-    runs-on: macos-latest
+    runs-on: macos-26-intel
 
     steps:
       - name: Check macOS signing configuration
@@ -325,7 +129,7 @@ jobs:
         if: steps.mac_signing.outputs.enabled == 'true'
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: "1.26.2"
+          go-version: "1.27.3"
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.mac_signing.outputs.enabled == 'true'
@@ -339,11 +143,11 @@ jobs:
 
       - name: Install dependencies
         if: steps.mac_signing.outputs.enabled == 'true'
-        run: brew install sdl2 create-dmg
+        run: brew install create-dmg
 
       - name: Install Go dependencies
         if: steps.mac_signing.outputs.enabled == 'true'
-        run: go get -v
+        run: go mod download
 
       - name: Import signing certificate
         if: steps.mac_signing.outputs.enabled == 'true'
@@ -378,9 +182,14 @@ jobs:
           security find-identity -v -p codesigning "$KEYCHAIN_PATH"
           rm "$CERTIFICATE_PATH"
 
-      - name: Build universal DMG
+      - name: Build DMGs
         if: steps.mac_signing.outputs.enabled == 'true'
-        run: make ARCH=universal GUI=1 DMG=1 IDENTITY="Developer ID Application" VERSION=${{ github.ref_name }}
+        run: |
+          make ARCH=amd64 GUI=1 DMG=1 IDENTITY="Developer ID Application" VERSION=${{ github.ref_name }}
+          mv build/Illegalotl.dmg build/Illegalotl-x64.dmg
+          make ARCH=arm64 GUI=1 DMG=1 IDENTITY="Developer ID Application" VERSION=${{ github.ref_name }}
+          mv build/Illegalotl.dmg build/Illegalotl-arm64.dmg
+          make ARCH=universal GUI=1 DMG=1 IDENTITY="Developer ID Application" VERSION=${{ github.ref_name }}
 
       - name: Notarize the DMG
         if: steps.mac_signing.outputs.enabled == 'true'
@@ -390,8 +199,10 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           echo "$API_KEY" > apple.p8
-          xcrun notarytool submit build/Illegalotl.dmg --key apple.p8 --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" --wait
-          for i in 1 2 3 4 5; do xcrun stapler staple build/Illegalotl.dmg && break; [ "$i" = 5 ] && exit 1; sleep 20; done
+          for f in build/Illegalotl-x64.dmg build/Illegalotl-arm64.dmg build/Illegalotl.dmg; do
+            xcrun notarytool submit "$f" --key apple.p8 --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" --wait
+            for i in 1 2 3 4 5; do xcrun stapler staple "$f" && break; [ "$i" = 5 ] && exit 1; sleep 20; done
+          done
           rm apple.p8
 
       - name: Build CLI
@@ -433,6 +244,8 @@ jobs:
         with:
           name: Illegalotl-macos-universal
           path: |
+            build/Illegalotl-x64.dmg
+            build/Illegalotl-arm64.dmg
             build/Illegalotl.dmg
             build/IllegalotlCli-x64
             build/IllegalotlCli-arm64
@@ -442,7 +255,7 @@ jobs:
     runs-on: windows-latest
 
     outputs:
-      signed: ${{ steps.signpath.outcome == 'success' }}
+      signed: ${{ steps.signpath-x64.outcome == 'success' && steps.signpath-arm64.outcome == 'success' }}
 
     steps:
       - name: Check Windows signing configuration
@@ -465,7 +278,7 @@ jobs:
       - name: Install Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: "1.26.2"
+          go-version: "1.27.3"
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -476,37 +289,38 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-go-
 
-      - name: Setup MSYS2
-        uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884 # v2.32.0
-        with:
-          path-type: inherit
-
-      - name: Install Windows dependencies
-        shell: msys2 {0}
-        run: |
-          pacman -S --noconfirm git mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2
-
       - name: Install Go dependencies
-        shell: msys2 {0}
+        shell: bash
         run: |
-          go get -v
+          go mod download
           go install github.com/tc-hib/go-winres@d743268d7ea168077ddd443c4240562d4f5e8c3e  # v0.3.3
 
       - name: Build GUI
-        shell: msys2 {0}
+        shell: bash
         run: |
-          go-winres make --product-version "git-tag"
-          CGO_ENABLED=1 GOOS=windows GOARCH=amd64 go build -v -tags "static gui" -ldflags "-s -w -H=windowsgui -extldflags=-static -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o Illegalotl.exe
+          go-winres make --arch amd64 --product-version "git-tag"
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -v -tags "static gui" -ldflags "-s -w -H=windowsgui -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o Illegalotl.exe
 
       - name: Build CLI
-        shell: msys2 {0}
+        shell: bash
         run: |
-          CGO_ENABLED=1 GOOS=windows GOARCH=amd64 go build -v -tags "cli" -ldflags "-s -w -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o IllegalotlCli.exe
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -v -tags "cli" -ldflags "-s -w -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o IllegalotlCli.exe
           cp IllegalotlCli.exe IllegalotlCli-x64.exe # Explicit arch in the name, winget picks installers by it
 
-      - name: Upload unsigned artifact
+      - name: Build ARM64 GUI
+        shell: bash
+        run: |
+          "$(go env GOPATH)/bin/go-winres" make --arch arm64 --product-version "git-tag"
+          CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -v -tags "static gui" -ldflags "-s -w -H=windowsgui -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o Illegalotl-arm64.exe
+
+      - name: Build ARM64 CLI
+        shell: bash
+        run: |
+          CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -v -tags "cli" -ldflags "-s -w -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o IllegalotlCli-arm64.exe
+
+      - name: Upload unsigned x64 artifact
         if: steps.windows_signing.outputs.enabled == 'true'
-        id: upload-unsigned
+        id: upload-unsigned-x64
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: Illegalotl-windows-unsigned
@@ -515,8 +329,8 @@ jobs:
             IllegalotlCli.exe
             IllegalotlCli-x64.exe
 
-      - name: Submit SignPath signing request
-        id: signpath
+      - name: Submit x64 SignPath signing request
+        id: signpath-x64
         if: steps.windows_signing.outputs.enabled == 'true'
         uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0
         with:
@@ -525,21 +339,21 @@ jobs:
           project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'IllegalcordInstaller' }}
           signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'test-signing' }}
           artifact-configuration-slug: x64
-          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          github-artifact-id: ${{ steps.upload-unsigned-x64.outputs.artifact-id }}
           wait-for-completion: true
-          output-artifact-directory: windows-signed/
+          output-artifact-directory: windows-signed-x64/
 
-      - name: Upload signed artifact
+      - name: Upload signed x64 artifact
         if: steps.windows_signing.outputs.enabled == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: Illegalotl-windows
           path: |
-            windows-signed/Illegalotl.exe
-            windows-signed/IllegalotlCli.exe
-            windows-signed/IllegalotlCli-x64.exe
+            windows-signed-x64/Illegalotl.exe
+            windows-signed-x64/IllegalotlCli.exe
+            windows-signed-x64/IllegalotlCli-x64.exe
 
-      - name: Upload unsigned release artifact
+      - name: Upload unsigned x64 release artifact
         if: steps.windows_signing.outputs.enabled != 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -549,86 +363,9 @@ jobs:
             IllegalotlCli.exe
             IllegalotlCli-x64.exe
 
-  build-windows-arm64:
-    runs-on: windows-latest # No ARM64 runner needed, the ARM64 binaries are cross-compiled
-
-    outputs:
-      signed: ${{ steps.signpath.outcome == 'success' }}
-
-    steps:
-      - name: Check Windows signing configuration
-        id: windows_signing
-        shell: pwsh
-        env:
-          SIGNPATH_API_KEY: ${{ secrets.SIGNPATH_API_KEY }}
-          SIGNPATH_ORG_ID: ${{ secrets.SIGNPATH_ORG_ID }}
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_API_KEY) -or [string]::IsNullOrWhiteSpace($env:SIGNPATH_ORG_ID)) {
-            "enabled=false" >> $env:GITHUB_OUTPUT
-            Write-Output "::notice::SignPath secrets are missing; publishing unsigned Windows binaries."
-          } else {
-            "enabled=true" >> $env:GITHUB_OUTPUT
-          }
-
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: "1.26.2"
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~\AppData\Local\go-build
-            ~\go\pkg\mod
-          key: ${{ runner.os }}-arm64-go-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-arm64-go-
-
-      - name: Install llvm-mingw
-        shell: pwsh
-        run: |
-          $version = "20260908"
-          $sha256 = "1bcf74d06b724aeecaa6412ca85f5b26fb1da770e7cdcefa9263c9c5c3ad34b6"
-          $zip = "$env:RUNNER_TEMP\llvm-mingw.zip"
-          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/$version/llvm-mingw-$version-ucrt-x86_64.zip" -OutFile $zip
-          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha256) { throw "llvm-mingw checksum mismatch" }
-          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
-          "$env:RUNNER_TEMP\llvm-mingw-$version-ucrt-x86_64\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-
-      - name: Install Go dependencies
-        shell: bash
-        run: |
-          go get -v
-          go install github.com/tc-hib/go-winres@d743268d7ea168077ddd443c4240562d4f5e8c3e
-
-      - name: Recreate vendor for ARM64 GUI
-        shell: bash
-        run: |
-          go mod vendor
-          git apply --ignore-whitespace patches/windows-arm64.patch
-          python .github/scripts/patch-cimgui-char-type.py
-
-      - name: Build ARM64 GUI libraries
-        shell: bash
-        run: bash .github/scripts/build-windows-arm64-gui.sh
-
-      - name: Build GUI
-        shell: bash
-        run: |
-          "$(go env GOPATH)/bin/go-winres" make --arch arm64 --product-version "git-tag"
-          CGO_ENABLED=1 GOOS=windows GOARCH=arm64 CC=aarch64-w64-mingw32-clang CXX=aarch64-w64-mingw32-clang++ go build -v -tags "static gui" -ldflags "-s -w -H=windowsgui -extldflags=-static -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o Illegalotl-arm64.exe
-
-      - name: Build CLI
-        shell: bash
-        run: |
-          CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -v -tags "cli" -ldflags "-s -w -X 'equilotl/buildinfo.InstallerGitHash=$(git rev-parse HEAD)' -X 'equilotl/buildinfo.InstallerTag=${{ github.ref_name }}'" -o IllegalotlCli-arm64.exe
-
-      - name: Upload unsigned artifact
+      - name: Upload unsigned arm64 artifact
         if: steps.windows_signing.outputs.enabled == 'true'
-        id: upload-unsigned
+        id: upload-unsigned-arm64
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: Illegalotl-windows-arm64-unsigned
@@ -636,8 +373,8 @@ jobs:
             Illegalotl-arm64.exe
             IllegalotlCli-arm64.exe
 
-      - name: Submit SignPath signing request
-        id: signpath
+      - name: Submit arm64 SignPath signing request
+        id: signpath-arm64
         if: steps.windows_signing.outputs.enabled == 'true'
         uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0
         with:
@@ -646,20 +383,20 @@ jobs:
           project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'IllegalcordInstaller' }}
           signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'test-signing' }}
           artifact-configuration-slug: arm64
-          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          github-artifact-id: ${{ steps.upload-unsigned-arm64.outputs.artifact-id }}
           wait-for-completion: true
-          output-artifact-directory: windows-signed/
+          output-artifact-directory: windows-signed-arm64/
 
-      - name: Upload signed artifact
+      - name: Upload signed arm64 artifact
         if: steps.windows_signing.outputs.enabled == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: Illegalotl-windows-arm64
           path: |
-            windows-signed/Illegalotl-arm64.exe
-            windows-signed/IllegalotlCli-arm64.exe
+            windows-signed-arm64/Illegalotl-arm64.exe
+            windows-signed-arm64/IllegalotlCli-arm64.exe
 
-      - name: Upload unsigned release artifact
+      - name: Upload unsigned arm64 release artifact
         if: steps.windows_signing.outputs.enabled != 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -670,8 +407,8 @@ jobs:
 
   release:
     runs-on: ubuntu-latest
-    needs: [build-linux, build-linux-arm64, build-mac, build-mac-dmg, build-windows, build-windows-arm64]
-    if: always() && startsWith(github.ref, 'refs/tags/') && needs.build-linux.result == 'success' && needs.build-linux-arm64.result == 'success' && needs.build-windows.result == 'success' && needs.build-windows-arm64.result == 'success'
+    needs: [build-linux, build-mac-dmg, build-windows]
+    if: always() && startsWith(github.ref, 'refs/tags/') && needs.build-linux.result == 'success' && needs.build-windows.result == 'success'
 
     steps:
       - name: Checkout code
@@ -682,25 +419,6 @@ jobs:
         with:
           name: Illegalotl-linux
           path: linux
-
-      - name: "Download Linux ARM64 Artifacts"
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: Illegalotl-linux-arm64
-          path: linux
-
-      - name: "Download MacOS Artifacts"
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        continue-on-error: true
-        with:
-          name: Illegalotl-macos
-          path: macos
-
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        continue-on-error: true
-        with:
-          name: Illegalotl-macos-arm64
-          path: macos
 
       - name: "Download MacOS DMG"
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -738,7 +456,7 @@ jobs:
           body: |
             This is release ${{ github.ref_name }} of Illegalcord Installer.
 
-            ${{ needs.build-windows.outputs.signed == 'true' && needs.build-windows-arm64.outputs.signed == 'true' && 'Windows binaries are code signed via [SignPath](https://signpath.io).' || '' }}
+            ${{ needs.build-windows.outputs.signed == 'true' && 'Windows binaries are code signed via [SignPath](https://signpath.io).' || '' }}
           files: |
             linux/Illegalotl-x11
             linux/Illegalotl-wayland
